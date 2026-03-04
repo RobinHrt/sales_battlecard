@@ -1,0 +1,16 @@
+{
+  "competitor_materials": {
+    "concept": "native.Document",
+    "content": [
+      { "url": "path/to/competitor-materials-1.pdf" }
+    ]
+  },
+  "our_positioning": {
+    "concept": "native.Text",
+    "content": { "text": "text_value" }
+  },
+  "win_loss_data": {
+    "concept": "native.Text",
+    "content": { "text": "text_value" }
+  }
+}

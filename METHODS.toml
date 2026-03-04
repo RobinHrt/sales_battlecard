@@ -1,0 +1,11 @@
+[package]
+name = "battlecard"
+address = "github.com/RobinHrt/sales_battlecard"
+version = "1.0.0"
+description = "Sales Battlecard Generator: batch competitor analysis with objection handlers and landmines"
+license = "MIT"
+mthds_version = ">=1.0.0"
+main_pipe = "generate_battlecards"
+
+[exports.sales_battlecard]
+pipes = ["generate_battlecards", "extract_competitor_materials", "build_single_battlecard", "process_single_competitor", "build_all_battlecards", "compile_battlecard_deck"]

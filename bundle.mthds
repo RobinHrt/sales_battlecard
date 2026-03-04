@@ -1,0 +1,141 @@
+domain = "sales_battlecard"
+description = "Batch-processes competitor materials to generate structured sales battlecards with quick wins, objection handlers, landmines to set, and traps to avoid. Compiles a battlecard deck sorted by threat level."
+main_pipe = "generate_battlecards"
+
+# --- Concepts ---
+
+[concept.Battlecard]
+description = "Structured sales battlecard for a single competitor"
+
+[concept.Battlecard.structure]
+competitor_name = { type = "text", description = "Competitor company name", required = true }
+one_line_positioning = { type = "text", description = "Their positioning in one sentence", required = true }
+quick_win = { type = "text", description = "The single most powerful thing to say when this competitor comes up", required = true }
+when_we_win = { type = "text", description = "Deal scenarios where we have the advantage, with evidence", required = true }
+when_we_lose = { type = "text", description = "Honest assessment of where they are stronger", required = true }
+feature_comparison = { type = "text", description = "Per feature: our capability, their capability, advantage (us/them/parity), talk track", required = true }
+pricing_comparison = { type = "text", description = "Their model vs. ours, where cheaper/expensive, how to reframe", required = true }
+objection_handlers = { type = "text", description = "Common objections with acknowledge/reframe/redirect responses", required = true }
+landmines_to_set = { type = "text", description = "Questions to ask prospects that expose competitor weaknesses", required = true }
+traps_to_avoid = { type = "text", description = "Competitive comparisons that backfire on us", required = true }
+threat_level = { choices = ["primary", "secondary", "emerging"], description = "Competitor threat level", required = true }
+
+[concept.BattlecardDeck]
+description = "Complete battlecard deck with all competitors and cross-competitor analysis"
+
+[concept.BattlecardDeck.structure]
+total_competitors = { type = "integer", description = "Number of competitors profiled", required = true }
+competitors_by_threat = { type = "text", description = "All competitors sorted by threat level", required = true }
+comparison_matrix = { type = "text", description = "Feature comparison matrix across all competitors", required = true }
+top_competitive_plays = { type = "text", description = "Top 5 competitive plays for this quarter", required = true }
+executive_summary = { type = "text", description = "Summary of competitive landscape for sales leadership", required = true }
+
+# --- Pipes ---
+
+[pipe.extract_competitor_materials]
+type = "PipeExtract"
+description = "Extract content from competitor materials"
+inputs = { competitor_material = "Document" }
+output = "Page[]"
+model = "@default-extract-document"
+
+[pipe.build_single_battlecard]
+type = "PipeLLM"
+description = "Build a battlecard for a single competitor"
+inputs = { pages = "Page[]", our_positioning = "Text", win_loss_data = "Text" }
+output = "Battlecard"
+model = "$engineering-structured"
+prompt = """You are a competitive strategist building a sales battlecard.
+
+Our Positioning:
+@our_positioning
+
+Win/Loss Data (historical):
+@win_loss_data
+
+Competitor Materials:
+@pages
+
+Build a comprehensive battlecard:
+
+1. **Identity**: Competitor name and one-line positioning statement.
+
+2. **Quick win**: The single most powerful thing a rep can say when this competitor comes up in a deal. Make it specific, evidence-based, and memorable.
+
+3. **When we win**: Describe the deal scenarios where we consistently beat them. What conditions favor us? Back with evidence from win/loss data.
+
+4. **When we lose**: Honest assessment. Where are they genuinely stronger? Reps need to know when to fight and when to adjust strategy.
+
+5. **Feature comparison**: For each major feature area — our capability, their capability, advantage (us/them/parity), and a talk track (what the rep should say to the customer about this area).
+
+6. **Pricing comparison**: Their model vs. ours. Where are we cheaper? Where more expensive? How should the rep reframe the pricing conversation?
+
+7. **Objection handlers**: For each common competitive objection (e.g., "they're cheaper," "they have feature X"):
+   - Acknowledge: Validate the concern
+   - Reframe: Change the frame of reference
+   - Redirect: Steer to our strengths
+
+8. **Landmines to set**: Questions the rep should ask the prospect during evaluation that expose this competitor's weaknesses. These should be natural questions, not obvious traps.
+
+9. **Traps to avoid**: Competitive comparisons that backfire on us. Areas where engaging makes us look worse.
+
+10. **Threat level**: primary (main competitor in most deals), secondary (occasional competitor), or emerging (new entrant to watch).
+
+Write for a sales rep, not a marketing team. Concise, actionable, usable in a live conversation."""
+
+[pipe.process_single_competitor]
+type = "PipeSequence"
+description = "Extract competitor materials and build a battlecard"
+inputs = { competitor_material = "Document", our_positioning = "Text", win_loss_data = "Text" }
+output = "Battlecard"
+steps = [
+    { pipe = "extract_competitor_materials", result = "pages" },
+    { pipe = "build_single_battlecard", result = "battlecard" },
+]
+
+[pipe.build_all_battlecards]
+type = "PipeBatch"
+description = "Build battlecards for all competitors in parallel"
+inputs = { competitor_materials = "Document[]", our_positioning = "Text", win_loss_data = "Text" }
+output = "Battlecard[]"
+branch_pipe_code = "process_single_competitor"
+input_list_name = "competitor_materials"
+input_item_name = "competitor_material"
+
+[pipe.compile_battlecard_deck]
+type = "PipeLLM"
+description = "Compile the complete battlecard deck from individual cards"
+inputs = { battlecards = "Battlecard[]", our_positioning = "Text" }
+output = "BattlecardDeck"
+model = "$engineering-structured"
+prompt = """You are a VP of Sales compiling the competitive battlecard deck.
+
+Our Positioning:
+@our_positioning
+
+Individual Battlecards:
+@battlecards
+
+Compile the complete battlecard deck:
+
+1. **Total competitors** profiled.
+
+2. **Sorted by threat**: List all competitors grouped by primary, secondary, and emerging. For each, include their one-line positioning and quick win.
+
+3. **Comparison matrix**: Create a feature comparison matrix across ALL competitors. Rows = feature areas, columns = competitors + us. Each cell = advantage indicator.
+
+4. **Top 5 competitive plays**: The five most important competitive strategies for this quarter, based on which competitors are showing up most and where the biggest threats lie.
+
+5. **Executive summary**: For sales leadership — what's changed in the competitive landscape, what's the biggest risk, and what's the one thing every rep should know.
+
+Make this deck something a sales leader would present at the quarterly kickoff."""
+
+[pipe.generate_battlecards]
+type = "PipeSequence"
+description = "Batch-build competitor battlecards and compile a deck"
+inputs = { competitor_materials = "Document[]", our_positioning = "Text", win_loss_data = "Text" }
+output = "BattlecardDeck"
+steps = [
+    { pipe = "build_all_battlecards", result = "battlecards" },
+    { pipe = "compile_battlecard_deck", result = "battlecard_deck" },
+]
